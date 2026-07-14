@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "MapsLead — Google Maps Lead Finder + AI",
+  "version": "1.0.0",
+  "description": "Scrape business leads from Google Maps search results and qualify them with free AI models via OpenRouter.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.google.com/maps/*",
+    "https://openrouter.ai/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service_worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Toggle MapsLead panel"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.google.com/maps/*"],
+      "js": ["src/lib/xlsx.js", "src/content/scraper.js", "src/content/overlay.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "128": "assets/icon128.png"
+  }
+}
