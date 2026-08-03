@@ -5,10 +5,22 @@ qualifies them with a free model via OpenRouter.
 
 ## Install (unpacked)
 
-1. Open `chrome://extensions`
-2. Turn on **Developer mode** (top right)
-3. Click **Load unpacked** and select this folder
-4. Open Google Maps — the panel appears over the map. The toolbar icon shows/hides it.
+1. Open `chrome://extensions` and turn on **Developer mode** (top right).
+
+   ![Step 1 - Enable Developer Mode](assets/1.png)
+
+2. Click **Load unpacked** and select this project folder.
+
+   ![Step 2 - Select Extension Directory](assets/2.png)
+
+3. Verify that the **MapsLead** extension appears in your installed extensions list.
+
+   ![Step 3 - Extension Loaded](assets/3.png)
+
+4. Open [Google Maps](https://maps.google.com) — the panel appears directly over the map. The toolbar icon shows/hides it.
+
+   ![Step 4 - MapsLead Panel on Google Maps](assets/4.png)
+
 
 ## Get a free OpenRouter key
 
