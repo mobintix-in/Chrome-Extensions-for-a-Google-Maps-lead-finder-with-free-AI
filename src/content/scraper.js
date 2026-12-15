@@ -86,6 +86,13 @@ async function autoScrollFeed(maxResults) {
 /** Text of an hours row ("Open · Closes 6 pm", "Closed · Opens 9 am Wed"). */
 const HOURS_ROW = /^(open|clos|temporarily|permanently|24\s*hours)/i;
 
+function getSearchQuery() {
+  const input = document.querySelector('input#searchboxinput, input[name="q"]');
+  if (input?.value) return input.value.trim();
+  const match = location.pathname.match(/\/maps\/search\/([^/]+)/);
+  return match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : '';
+}
+
 /**
  * Read one feed card.
  *
@@ -93,7 +100,7 @@ const HOURS_ROW = /^(open|clos|temporarily|permanently|24\s*hours)/i;
  * Review count, phone and website are NOT rendered here (verified against live Maps),
  * so they stay empty and the deep pass fills them in.
  */
-function parseCard(link) {
+function parseCard(link, searchQuery = '') {
   const card = link.closest('div[jsaction]') || link.parentElement;
   const name = link.getAttribute('aria-label') || txt(card.querySelector('.qBF1Pd'));
   if (!name) return null;
@@ -110,6 +117,8 @@ function parseCard(link) {
     .filter(Boolean);
 
   const infoRow = leafRows.find((r) => r.includes('·') && !HOURS_ROW.test(r)) || '';
+  const hoursRow = leafRows.find((r) => HOURS_ROW.test(r)) || '';
+  const priceMatch = leafRows.join(' ').match(/(\$+|€+|£+)/);
   // Segments can be empty ("Dentist ·  · 1700 S 1st St"), so drop blanks after splitting.
   const parts = infoRow.split('·').map((s) => s.trim()).filter(Boolean);
 
@@ -122,6 +131,11 @@ function parseCard(link) {
     address: parts.slice(1).join(', '),
     phone: '',
     website: '',
+    hours: hoursRow,
+    priceLevel: priceMatch ? priceMatch[1] : '',
+    searchQuery,
+    scrapedAt: new Date().toISOString(),
+    crmStatus: 'New',
     // Stable id so a re-scrape of the same area dedupes cleanly.
     id: link.href.split('/place/')[1]?.split('/')[0] || name
   };
@@ -147,13 +161,17 @@ function parseDetailPane(pane) {
   const reviewMatch = reviewAria.match(REVIEW_COUNT);
   const starAria = pane.querySelector('span[aria-label*="star" i]')?.getAttribute('aria-label') || '';
 
+  const hoursBtn = pane.querySelector('div[aria-label*="Hours" i], button[data-item-id="oh"]');
+  const hoursAria = hoursBtn?.getAttribute('aria-label') || '';
+
   return {
     phone: phoneBtn?.getAttribute('data-item-id')?.replace('phone:tel:', '') || '',
     website: websiteEl?.href || '',
     address: addressBtn?.getAttribute('aria-label')?.replace(/^Address:\s*/i, '').trim() || '',
     category: txt(pane.querySelector('button[jsaction*="category"]')),
     reviews: reviewMatch ? Number(reviewMatch[1].replace(/,/g, '')) : null,
-    rating: parseFloat(starAria) || null
+    rating: parseFloat(starAria) || null,
+    hours: hoursAria ? hoursAria.replace(/^Hours:\s*/i, '').split(';')[0].trim() : ''
   };
 }
 
@@ -224,6 +242,7 @@ async function enrich(lead) {
       lead.category = lead.category || detail.category;
       lead.reviews = lead.reviews ?? detail.reviews;
       lead.rating = lead.rating ?? detail.rating;
+      lead.hours = lead.hours || detail.hours;
       await backToFeed();
       return lead;
     }
@@ -235,19 +254,21 @@ async function enrich(lead) {
 
 /* ------------------------------------------------------------------ */
 
-async function scrape({ maxResults = 60, deepScan = true }, progressCb = null) {
+async function scrape({ maxResults = 60, deepScan = true, skipIds = [] }, progressCb = null) {
   if (running) return { ok: false, error: 'A scrape is already running.' };
   running = true;
   abortRequested = false;
   onProgress = progressCb;
+  const skipSet = new Set(skipIds);
 
   try {
+    const searchQuery = getSearchQuery();
     const links = await autoScrollFeed(maxResults);
 
     const seen = new Set();
     const leads = [];
     for (const link of links) {
-      const lead = parseCard(link);
+      const lead = parseCard(link, searchQuery);
       if (lead && !seen.has(lead.id)) {
         seen.add(lead.id);
         leads.push(lead);
@@ -256,11 +277,12 @@ async function scrape({ maxResults = 60, deepScan = true }, progressCb = null) {
     progress('feed', leads.length, leads.length, `${leads.length} businesses found`);
 
     if (deepScan) {
-      // The feed carries no phone, website or review count, so every lead needs the pane.
-      for (let i = 0; i < leads.length; i++) {
+      const toEnrich = leads.filter((l) => !skipSet.has(l.id));
+      // The feed carries no phone, website or review count, so every new lead needs the pane.
+      for (let i = 0; i < toEnrich.length; i++) {
         if (abortRequested) break;
-        progress('deep', i + 1, leads.length, `Opening ${leads[i].name} (${i + 1}/${leads.length})`);
-        await enrich(leads[i]);
+        progress('deep', i + 1, toEnrich.length, `Opening ${toEnrich[i].name} (${i + 1}/${toEnrich.length})`);
+        await enrich(toEnrich[i]);
       }
     }
 
